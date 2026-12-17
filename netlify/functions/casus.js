@@ -1,3 +1,5 @@
+// ANTHROPIC_API_KEY en CASUSKOMPAS_SHARED_SECRET staan in Netlify bij Environment variables.
+// Een gewijzigde waarde werkt pas nadat de site opnieuw live is gezet. Laatst gewijzigd: 17 december 2026.
 const { createHash, timingSafeEqual } = require('node:crypto');
 
 const CORS_HEADERS = {
