@@ -1,5 +1,10 @@
-// ANTHROPIC_API_KEY en CASUSKOMPAS_SHARED_SECRET staan in Netlify bij Environment variables.
-// Een gewijzigde waarde werkt pas nadat de site opnieuw live is gezet. Laatst gewijzigd: 17 december 2026.
+// De waarden staan in Netlify bij Environment variables:
+//   ANTHROPIC_API_KEY                    de sleutel voor Claude
+//   CASUSKOMPAS_SHARED_SECRET            de toegangscode voor de website
+//   CASUSKOMPAS_CODE_LEIDINGGEVENDEN     de toegangscode voor leidinggevenden
+// Elke variabele waarvan de naam begint met CASUSKOMPAS_CODE_ telt als geldige toegangscode.
+// Een gewijzigde waarde werkt pas nadat de site opnieuw live is gezet.
+
 const { createHash, timingSafeEqual } = require('node:crypto');
 
 const CORS_HEADERS = {
@@ -17,15 +22,23 @@ function json(statusCode, obj) {
   };
 }
 
-function codeKlopt(ontvangen, verwacht) {
+function geldigeCodes() {
+  return Object.keys(process.env)
+    .filter((naam) => naam === 'CASUSKOMPAS_SHARED_SECRET' || naam.startsWith('CASUSKOMPAS_CODE_'))
+    .map((naam) => (process.env[naam] || '').trim())
+    .filter((code) => code !== '');
+}
+
+function codeKlopt(ontvangen, codes) {
   let code;
   try {
-    code = decodeURIComponent(ontvangen);
+    code = decodeURIComponent(ontvangen).trim();
   } catch {
     return false;
   }
   const hash = (tekst) => createHash('sha256').update(tekst).digest();
-  return timingSafeEqual(hash(code), hash(verwacht.trim()));
+  const ingevuld = hash(code);
+  return codes.map((geldig) => timingSafeEqual(ingevuld, hash(geldig))).includes(true);
 }
 
 exports.handler = async (event) => {
@@ -38,13 +51,13 @@ exports.handler = async (event) => {
   }
 
   // Zonder ingestelde toegangscode blijft de tool dicht, zodat niemand ongemerkt op onze kosten werkt.
-  const verwacht = process.env.CASUSKOMPAS_SHARED_SECRET;
-  if (!verwacht) {
+  const codes = geldigeCodes();
+  if (codes.length === 0) {
     return json(503, { error: { message: 'Er is nog geen toegangscode ingesteld.' } });
   }
   const headers = event.headers || {};
   const ontvangen = headers['x-casuskompas-key'] || headers['X-Casuskompas-Key'] || '';
-  if (!codeKlopt(ontvangen, verwacht)) {
+  if (!codeKlopt(ontvangen, codes)) {
     const antwoord = json(401, { error: { message: 'De toegangscode klopt niet.' } });
     antwoord.headers['x-casuskompas-fout'] = 'code';
     return antwoord;
