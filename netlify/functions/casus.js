@@ -1,7 +1,10 @@
+const { createHash, timingSafeEqual } = require('node:crypto');
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, x-casuskompas-key',
+  'Access-Control-Expose-Headers': 'x-casuskompas-fout',
 };
 
 function json(statusCode, obj) {
@@ -10,6 +13,17 @@ function json(statusCode, obj) {
     headers: { 'content-type': 'application/json', ...CORS_HEADERS },
     body: JSON.stringify(obj),
   };
+}
+
+function codeKlopt(ontvangen, verwacht) {
+  let code;
+  try {
+    code = decodeURIComponent(ontvangen);
+  } catch {
+    return false;
+  }
+  const hash = (tekst) => createHash('sha256').update(tekst).digest();
+  return timingSafeEqual(hash(code), hash(verwacht.trim()));
 }
 
 exports.handler = async (event) => {
@@ -21,13 +35,17 @@ exports.handler = async (event) => {
     return json(405, { error: { message: 'Method not allowed' } });
   }
 
-  const expectedSecret = process.env.CASUSKOMPAS_SHARED_SECRET;
-  if (expectedSecret) {
-    const headers = event.headers || {};
-    const provided = headers['x-casuskompas-key'] || headers['X-Casuskompas-Key'];
-    if (provided !== expectedSecret) {
-      return json(401, { error: { message: 'Unauthorized' } });
-    }
+  // Zonder ingestelde toegangscode blijft de tool dicht, zodat niemand ongemerkt op onze kosten werkt.
+  const verwacht = process.env.CASUSKOMPAS_SHARED_SECRET;
+  if (!verwacht) {
+    return json(503, { error: { message: 'Er is nog geen toegangscode ingesteld.' } });
+  }
+  const headers = event.headers || {};
+  const ontvangen = headers['x-casuskompas-key'] || headers['X-Casuskompas-Key'] || '';
+  if (!codeKlopt(ontvangen, verwacht)) {
+    const antwoord = json(401, { error: { message: 'De toegangscode klopt niet.' } });
+    antwoord.headers['x-casuskompas-fout'] = 'code';
+    return antwoord;
   }
 
   let body;

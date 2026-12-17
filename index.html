@@ -238,6 +238,23 @@
     font-weight: 500;
   }
 
+  /* TOEGANGSCODE */
+  .code-input {
+    width: 100%;
+    padding: 0.75rem 1.25rem;
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    font-family: 'Quicksand', sans-serif;
+    font-size: 0.95rem;
+    color: var(--text-primary);
+    background: var(--bg);
+    outline: none;
+    margin-bottom: 1.75rem;
+    transition: border-color 0.15s;
+  }
+  .code-input:focus { border-color: var(--salie); }
+  .code-input::placeholder { color: #b3b0ac; }
+
   /* SUBMIT */
   .submit-btn {
     width: 100%;
@@ -476,7 +493,7 @@
 
   <div class="privacy-note">
     <span>🔒</span>
-    <div><strong>Let op — dit is geen anonieme tool.</strong> In tegenstelling tot de Reflectielijn blijft de inhoud van deze pagina niet lokaal op uw toestel. Uw casusbeschrijving wordt naar een AI-dienst gestuurd om advies te genereren. Vermijd waar mogelijk namen of herleidbare details van medewerkers.</div>
+    <div><strong>Let op — dit is geen anonieme tool.</strong> In tegenstelling tot de Reflectielijn blijft de inhoud van deze pagina niet lokaal op uw toestel. Uw casusbeschrijving wordt naar een AI-dienst gestuurd om advies te genereren. Vul geen namen of herkenbare gegevens in van cliënten, hun naasten of medewerkers. Laat ook gegevens over iemands gezondheid of verzuim weg.</div>
   </div>
 
   <div class="form-card">
@@ -535,6 +552,9 @@
       <button class="depth-btn" data-value="uitgebreid">📖 Uitgebreid advies</button>
       <button class="depth-btn" data-value="actieplan">🗺 Actieplan</button>
     </div>
+
+    <label class="section-label" for="toegangscode">Toegangscode</label>
+    <input class="code-input" id="toegangscode" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="De code die u van HorizonXperts hebt gekregen">
 
     <button class="submit-btn" id="submit-btn" onclick="submitCasus()">
       <span>Analyseer casus</span>
@@ -789,6 +809,12 @@ ${depthBlock}`;
       return;
     }
 
+    if (!leesToegangscode()) {
+      showError('Vul de toegangscode in die u van HorizonXperts hebt gekregen.');
+      document.getElementById('toegangscode').focus();
+      return;
+    }
+
     const orgType = document.getElementById('org-type').value;
     const role = document.getElementById('role').value;
 
@@ -840,26 +866,56 @@ ${depthBlock}`;
   // (verbergt de Anthropic API-sleutel server-side — nooit direct vanuit de browser aanroepen).
   // Vast adres — hoeft bij een nieuwe versie van deze pagina niet opnieuw ingevuld te worden.
   const PROXY_URL = 'https://horizonxperts-casuskompas.netlify.app/.netlify/functions/casus';
-  // Gedeeld geheim dat overeenkomt met CASUSKOMPAS_SHARED_SECRET in de Netlify Function
-  // (voorkomt dat willekeurige bezoekers die dit adres vinden op jouw kosten kunnen chatten).
-  const WORKER_SHARED_SECRET = 'zZuVEi90Bx4x1YBC9enpOqh1enMUUP4CPR83dihgrWs';
+  // De toegangscode staat bewust niet in deze pagina, want de broncode is voor iedereen leesbaar.
+  // De gebruiker vult de code in, of opent een link die eindigt op #code=DE-CODE.
+  // De Netlify Function vergelijkt de code met CASUSKOMPAS_SHARED_SECRET.
+  const CODE_OPSLAG = 'casuskompas-toegangscode';
+
+  function leesToegangscode() {
+    return document.getElementById('toegangscode').value.trim();
+  }
+
+  function onthoudToegangscode(code) {
+    try { sessionStorage.setItem(CODE_OPSLAG, code); } catch (e) { /* opslag niet beschikbaar */ }
+  }
+
+  function vergeetToegangscode() {
+    try { sessionStorage.removeItem(CODE_OPSLAG); } catch (e) { /* opslag niet beschikbaar */ }
+  }
+
+  (function vulToegangscode() {
+    const veld = document.getElementById('toegangscode');
+    const uitLink = new URLSearchParams(location.hash.slice(1)).get('code');
+    if (uitLink) {
+      veld.value = uitLink;
+      history.replaceState(null, '', location.pathname + location.search);
+      return;
+    }
+    try { veld.value = sessionStorage.getItem(CODE_OPSLAG) || ''; } catch (e) { /* opslag niet beschikbaar */ }
+  })();
 
   async function callClaude(messages) {
+    const code = leesToegangscode();
     const res = await fetch(PROXY_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-casuskompas-key': WORKER_SHARED_SECRET
+        'x-casuskompas-key': encodeURIComponent(code)
       },
       body: JSON.stringify({
         system: buildSystemPrompt(),
         messages: messages
       })
     });
+    if (res.status === 401 && res.headers.get('x-casuskompas-fout') === 'code') {
+      vergeetToegangscode();
+      throw new Error('de toegangscode klopt niet. Controleer de code die u van HorizonXperts hebt gekregen.');
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error?.message || `HTTP ${res.status}`);
     }
+    onthoudToegangscode(code);
     return res.json();
   }
 
