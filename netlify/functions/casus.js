@@ -3,7 +3,7 @@
 //   CASUSKOMPAS_SHARED_SECRET            de toegangscode voor de website
 //   CASUSKOMPAS_CODE_LEIDINGGEVENDEN     de toegangscode voor leidinggevenden
 // Elke variabele waarvan de naam begint met CASUSKOMPAS_CODE_ telt als geldige toegangscode.
-// Een gewijzigde waarde werkt pas nadat de site opnieuw live is gezet.
+// Een gewijzigde waarde werkt pas nadat de site opnieuw live is gezet. Laatst gedaan: 17 december 2026, 20.50 uur.
 
 const { createHash, timingSafeEqual } = require('node:crypto');
 
