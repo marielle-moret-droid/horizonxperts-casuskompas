@@ -894,9 +894,27 @@ ${depthBlock}`;
     try { veld.value = sessionStorage.getItem(CODE_OPSLAG) || ''; } catch (e) { /* opslag niet beschikbaar */ }
   })();
 
+  // Een advies maken duurt 15 tot 30 seconden en al die tijd staat de verbinding open.
+  // Valt die verbinding even weg, dan meldt de browser alleen "Failed to fetch".
+  // In dat geval proberen we het na anderhalve seconde nog één keer, zonder dat de gebruiker iets hoeft te doen.
+  const VERBINDING_WEG = 'de verbinding met de server viel even weg. Controleer uw internetverbinding en klik nogmaals op "Analyseer casus".';
+
+  async function verstuurMetHerkansing(verzoek) {
+    try {
+      return await fetch(PROXY_URL, verzoek);
+    } catch (eersteFout) {
+      await new Promise((klaar) => setTimeout(klaar, 1500));
+      try {
+        return await fetch(PROXY_URL, verzoek);
+      } catch (tweedeFout) {
+        throw new Error(VERBINDING_WEG);
+      }
+    }
+  }
+
   async function callClaude(messages) {
     const code = leesToegangscode();
-    const res = await fetch(PROXY_URL, {
+    const res = await verstuurMetHerkansing({
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -916,7 +934,11 @@ ${depthBlock}`;
       throw new Error(err.error?.message || `HTTP ${res.status}`);
     }
     onthoudToegangscode(code);
-    return res.json();
+    try {
+      return await res.json();
+    } catch (e) {
+      throw new Error(VERBINDING_WEG);
+    }
   }
 
   function extractText(data) {
